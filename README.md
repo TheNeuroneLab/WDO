@@ -1,22 +1,42 @@
 # WDO
 
-Replication code for *When Does One Market Episode Reverse an Expected Shortfall Ranking?* The audit scans contiguous market episodes and recomputes expected shortfall for all candidate portfolios using the same affected dates.
+**Replication package for _When Does One Market Episode Reverse an Expected Shortfall Ranking?_**
 
-## Setup
+How much of a market history supports a portfolio ranking? WDO scans contiguous episodes up to a specified session budget. For each episode, it drops every return path that overlaps the omitted dates and recomputes expected shortfall (ES) for each candidate on the surviving paths. The audit identifies the shortest episode that reverses the minimum-ES choice and the largest ES advantage a challenger can attain.
 
-Install Python, `curl`, and a C++17 compiler on macOS or Linux. Set `CXX` if the compiler command differs from `c++`.
+[Quick start](#quick-start) · [Data](#data) · [Full replication](#full-replication) · [Outputs](#outputs)
 
-```sh
+## Quick start
+
+Use macOS or Linux with Git, Python 3, `curl`, and a C++17 compiler. The build uses `c++` by default. Set `CXX` to select a different compiler.
+
+```bash
+git clone https://github.com/TheNeuroneLab/WDO.git
+cd WDO
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
+python code/study.py --verify-only
 ```
 
-## Input data
+The verification step builds the native scan and checks both unweighted and weighted episode scores against direct calculations. It runs without market data.
 
-Place the six ZIP archives in `data/`. The public download links serve the current source vintages. Run the study with the original archives identified by the checksums below to reproduce the manuscript's input data exactly. The study caps the sample at December 31, 2025.
+## Data
 
-```sh
+Place the six ZIP archives in `data/`. The study uses observations through December 31, 2025.
+
+| Provider | Inputs |
+| --- | --- |
+| [Kenneth R. French Data Library][french] | Five daily equity return panels covering U.S. industries and size/book-to-market portfolios for Europe, Japan, Asia Pacific ex Japan, and North America |
+| [European Central Bank][ecb] | Historical euro reference rates for the foreign-exchange replication |
+
+> [!IMPORTANT]
+> The download commands fetch the current provider archives. To match the manuscript inputs exactly, use archives whose SHA-256 checksums match the study values below.
+
+<details>
+<summary>Download the six input archives</summary>
+
+```bash
 (
   set -e
   mkdir -p data
@@ -27,15 +47,20 @@ Place the six ZIP archives in `data/`. The public download links serve the curre
     Japan_6_Portfolios_ME_BE-ME_Daily_CSV.zip \
     Asia_Pacific_ex_Japan_6_Portfolios_ME_BE-ME_Daily_CSV.zip \
     North_America_6_Portfolios_ME_BE-ME_Daily_CSV.zip
-    do curl --fail --location "$french_url/$archive" --output "data/$archive"
+  do
+    curl --fail --location "$french_url/$archive" --output "data/$archive"
   done
   curl --fail --location https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist.zip \
     --output data/ECB_eurofxref-hist.zip
 )
 ```
 
+</details>
+
 <details>
-<summary>SHA-256 checksums for the study archives</summary>
+<summary>Study archive checksums (SHA-256)</summary>
+
+Run `shasum -a 256 data/*.zip` on macOS or `sha256sum data/*.zip` on Linux and compare the results with these values.
 
 ```text
 0c26ec29d943a559afe70205947e7053ab5d97687c808dea7da5fb0958c76d08  data/12_Industry_Portfolios_daily_CSV.zip
@@ -48,19 +73,36 @@ af8620e55b6d0d820d1085427367a362e09e8c07bf3ae2fde44f9d3e0e878f86  data/ECB_eurof
 
 </details>
 
-## Run the study
+## Full replication
 
-```sh
+With the virtual environment active and the data in place, run these steps from the repository root.
+
+```bash
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
-python code/study.py --workers 8
-python code/phase.py
-python code/diagnostics.py
-python code/figures.py
+python code/study.py --workers 8 &&
+  python code/phase.py &&
+  python code/diagnostics.py &&
+  python code/figures.py
 ```
 
-- `study.py` builds the C++ scan, checks it against direct re-sorting, and runs the empirical audits, permutations, and simulations.
-- `phase.py` checks disjoint return paths and disjoint formation histories.
-- `diagnostics.py` checks candidate subset counts, matched scenario counts, and episode protection and separation.
-- `figures.py` creates plots from the computed results.
+> [!TIP]
+> Adjust `--workers` for your CPU when running the main study. Keep the default 199 permutations per window and 10,000 replications per model to match the study settings.
 
-The scripts write numerical outputs to `results/` and plots to `figures/`. To check the native scan without downloading data, run `python code/study.py --verify-only`.
+| Entry point | What it runs |
+| --- | --- |
+| [`study.py`](code/study.py) | Builds and verifies the [C++ scan](code/scan.cpp), then runs the equity and FX audits, chronology permutations, simulations, and episode reweighting |
+| [`phase.py`](code/phase.py) | Checks disjoint return paths and disjoint formation histories |
+| [`diagnostics.py`](code/diagnostics.py) | Evaluates candidate subsets, matched deletions, and episode protection and separation |
+| [`figures.py`](code/figures.py) | Rebuilds the budget, chronology, and March 2020 plots from the numerical outputs |
+
+## Outputs
+
+| Location | Contents |
+| --- | --- |
+| `results/` | Decision-level audits, chronology tests, simulations, and robustness tables |
+| `results/run.json` | Input checksums, sample coverage, software versions, seed, and scan verification counts |
+| `results/diagnostics_run.json` | Diagnostic verification and output counts |
+| `figures/` | Three PDF plots generated from the study outputs |
+
+[french]: https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html
+[ecb]: https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html
