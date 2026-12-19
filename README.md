@@ -4,7 +4,7 @@
 
 How much of a market history supports a portfolio ranking? WDO scans contiguous episodes up to a specified session budget. For each episode, it drops every return path that overlaps the omitted dates and recomputes expected shortfall (ES) for each candidate on the surviving paths. The audit identifies the shortest episode that reverses the minimum-ES choice and the largest ES advantage a challenger can attain.
 
-[Quick start](#quick-start) · [Data](#data) · [Full replication](#full-replication) · [Outputs](#outputs)
+[Quick start](#quick-start) · [Data](#data) · [Full replication](#full-replication) · [Outputs](#outputs) · [Reviewer experiments](#reviewer-experiments)
 
 ## Quick start
 
@@ -103,6 +103,20 @@ python code/study.py --workers 8 &&
 | `results/run.json` | Input checksums, sample coverage, software versions, seed, and scan verification counts |
 | `results/diagnostics_run.json` | Diagnostic verification and output counts |
 | `figures/` | Three PDF plots generated from the study outputs |
+
+## Reviewer experiments
+
+The [experiment protocol](REVIEW_DESIGN.md) describes the matched horizon comparison, time-series inference, controlled simulations, prospective evaluation, and computational benchmarks. Run the scripts after completing the original replication if you want to cross-check the new calculations against the original tables.
+
+```bash
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+python code/review_empirical.py --workers 8 &&
+  python code/review_simulation.py --workers 8 --replications 4000 &&
+  python code/review_exact.py --workers 8 &&
+  python code/review_summaries.py
+```
+
+The reviewer experiments write their tables and run metadata to `results/review/`. The exact benchmark measures one process at a time. Source archives remain with their providers. The data section records the SHA-256 checksums for the study vintages.
 
 [french]: https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html
 [ecb]: https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html
