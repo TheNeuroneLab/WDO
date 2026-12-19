@@ -1,0 +1,8 @@
+/.venv/
+/data/
+/results/
+/figures/
+__pycache__/
+/code/scan.dylib
+/code/scan.so
+.DS_Store
