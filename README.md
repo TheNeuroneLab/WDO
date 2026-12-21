@@ -1,14 +1,25 @@
 # WDO
 
-**Replication package for _When Does One Market Episode Reverse an Expected Shortfall Ranking?_**
+**Exact calendar audits for expected shortfall rankings**
 
-How much of a market history supports a portfolio ranking? WDO scans contiguous episodes up to a specified session budget. For each episode, it drops every return path that overlaps the omitted dates and recomputes expected shortfall (ES) for each candidate on the surviving paths. The audit identifies the shortest episode that reverses the minimum-ES choice and the largest ES advantage a challenger can attain.
+Replication package for *When Does One Market Episode Reverse an Expected Shortfall Ranking?* WDO tests how sensitive a historical expected shortfall (ES) ranking is to omitting the same stretch of market dates for every candidate portfolio.
 
-[Quick start](#quick-start) · [Data](#data) · [Full replication](#full-replication) · [Outputs](#outputs) · [Reviewer experiments](#reviewer-experiments)
+[Quick start](#quick-start) · [Data](#data) · [Replication](#replication) · [Output guide](#output-guide)
+
+## How the audit works
+
+```mermaid
+flowchart LR
+    A["Omit one common date interval"] --> B["Drop every return path that overlaps it"]
+    B --> C["Recompute each portfolio's ES"]
+    C --> D["Compare the ranking and ES margins"]
+```
+
+The scan evaluates every contiguous episode within a chosen session budget. It reports the shortest reversal, the dated episode giving a challenger its largest ES advantage, and whether the historical winner stays within a specified margin throughout the audit.
 
 ## Quick start
 
-Use macOS or Linux with Git, Python 3, `curl`, and a C++17 compiler. The build uses `c++` by default. Set `CXX` to select a different compiler.
+Use macOS or Linux with Git, Python 3, `curl`, and a C++17 compiler. The native build uses `c++`. Set `CXX` to select another compiler.
 
 ```bash
 git clone https://github.com/TheNeuroneLab/WDO.git
@@ -19,19 +30,20 @@ python -m pip install -r requirements.txt
 python code/study.py --verify-only
 ```
 
-The verification step builds the native scan and checks both unweighted and weighted episode scores against direct calculations. It runs without market data.
+> [!TIP]
+> Start with `--verify-only`. It builds the C++ scan and checks weighted and unweighted episode scores against direct calculations using synthetic data.
 
 ## Data
 
-Place the six ZIP archives in `data/`. The study uses observations through December 31, 2025.
+Place the six ZIP files in `data/`. Both data sources are analyzed through December 31, 2025.
 
 | Provider | Inputs |
 | --- | --- |
-| [Kenneth R. French Data Library][french] | Five daily equity return panels covering U.S. industries and size/book-to-market portfolios for Europe, Japan, Asia Pacific ex Japan, and North America |
-| [European Central Bank][ecb] | Historical euro reference rates for the foreign-exchange replication |
+| [Kenneth R. French Data Library][french] | Five daily equity panels covering U.S. industries and regional size and book-to-market portfolios |
+| [European Central Bank][ecb] | Historical euro reference rates for nine currencies |
 
 > [!IMPORTANT]
-> The download commands fetch the current provider archives. To match the manuscript inputs exactly, use archives whose SHA-256 checksums match the study values below.
+> The download commands fetch the current provider archives. Use the SHA-256 values below to identify the original study files. The reproduction checks compared both the ZIP hashes and the returns through the study cutoff.
 
 <details>
 <summary>Download the six input archives</summary>
@@ -73,9 +85,11 @@ af8620e55b6d0d820d1085427367a362e09e8c07bf3ae2fde44f9d3e0e878f86  data/ECB_eurof
 
 </details>
 
-## Full replication
+## Replication
 
-With the virtual environment active and the data in place, run these steps from the repository root.
+Run the commands from the repository root with the virtual environment active and the data in place. Eight workers match the recorded run. Adjust `--workers` for your CPU.
+
+### Original study
 
 ```bash
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
@@ -85,28 +99,9 @@ python code/study.py --workers 8 &&
   python code/figures.py
 ```
 
-> [!TIP]
-> Adjust `--workers` for your CPU when running the main study. Keep the default 199 permutations per window and 10,000 replications per model to match the study settings.
+### Reviewer analyses
 
-| Entry point | What it runs |
-| --- | --- |
-| [`study.py`](code/study.py) | Builds and verifies the [C++ scan](code/scan.cpp), then runs the equity and FX audits, chronology permutations, simulations, and episode reweighting |
-| [`phase.py`](code/phase.py) | Checks disjoint return paths and disjoint formation histories |
-| [`diagnostics.py`](code/diagnostics.py) | Evaluates candidate subsets, matched deletions, and episode protection and separation |
-| [`figures.py`](code/figures.py) | Rebuilds the budget, chronology, and March 2020 plots from the numerical outputs |
-
-## Outputs
-
-| Location | Contents |
-| --- | --- |
-| `results/` | Decision-level audits, chronology tests, simulations, and robustness tables |
-| `results/run.json` | Input checksums, sample coverage, software versions, seed, and scan verification counts |
-| `results/diagnostics_run.json` | Diagnostic verification and output counts |
-| `figures/` | Three PDF plots generated from the study outputs |
-
-## Reviewer experiments
-
-The [experiment protocol](REVIEW_DESIGN.md) describes the matched horizon comparison, time-series inference, controlled simulations, prospective evaluation, and computational benchmarks. Run the scripts after completing the original replication if you want to cross-check the new calculations against the original tables.
+These commands reproduce the matched horizon comparisons, dependence-aware inference, filtered ES, controlled path simulations, and exact diagnostics. Running the original study first enables cross-checks against its decision tables. [Experiment protocol](REVIEW_DESIGN.md)
 
 ```bash
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
@@ -116,7 +111,20 @@ python code/review_empirical.py --workers 8 &&
   python code/review_summaries.py
 ```
 
-The reviewer experiments write their tables and run metadata to `results/review/`. The exact benchmark measures one process at a time. Source archives remain with their providers. The data section records the SHA-256 checksums for the study vintages.
+The runtime benchmark measures one process at a time. To regenerate continuous weights and threshold bounds alone, run `python code/review_exact.py --workers 8 --only theory`.
+
+## Output guide
+
+| Analysis | Generated files | Entry point |
+| --- | --- | --- |
+| Equity and currency episode audits | `results/decisions.csv.gz`, `results/fx_decisions.csv.gz` | [`study.py`](code/study.py), [`scan.cpp`](code/scan.cpp) |
+| Disjoint histories and candidate-menu checks | `results/disjoint_formation.csv`, `results/menu_size.csv`, `results/matched_deletions.csv` | [`phase.py`](code/phase.py), [`diagnostics.py`](code/diagnostics.py) |
+| Matched horizon inference and alternative ES | `results/review/inference.csv`, `results/review/filtered_inference.csv` | [`review_empirical.py`](code/review_empirical.py), [`review_summaries.py`](code/review_summaries.py) |
+| Overlap, state persistence, and known population rankings | `results/review/simulation_contrasts.csv`, `results/review/simulation_predictions.csv` | [`review_simulation.py`](code/review_simulation.py) |
+| Continuous weights, threshold bounds, and runtime | `results/review/continuous_summary.csv`, `results/review/computational_benchmark.csv` | [`review_exact.py`](code/review_exact.py), [`review_exact.cpp`](code/review_exact.cpp) |
+| Replication plots | PDF files under `figures/` | [`figures.py`](code/figures.py) |
+
+`results/run.json` records input digests, sample dates, library versions, and the original seed. The JSON run manifests in `results/review/` record seeds, settings, and verification counts for the reviewer analyses. The manuscript cites the pinned [replication code revision](https://github.com/TheNeuroneLab/WDO/tree/3705f9e01f99b3863c8da9addfa1d0bd69f670fa).
 
 [french]: https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html
 [ecb]: https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html
