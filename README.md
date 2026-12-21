@@ -99,7 +99,7 @@ python code/study.py --workers 8 &&
   python code/figures.py
 ```
 
-### Reviewer analyses
+### Additional analyses
 
 These commands reproduce the matched horizon comparisons, dependence-aware inference, filtered ES, controlled path simulations, and exact diagnostics. Running the original study first enables cross-checks against its decision tables. [Experiment protocol](REVIEW_DESIGN.md)
 
